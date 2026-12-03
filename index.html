@@ -1733,6 +1733,7 @@ async function importFile(file) {
     const rawList = data && data.type === 'wheel-list' ? data.list : data;
     const list = sanitizeList(rawList);
     if (!list) { toast('Файл не содержит списка колеса в поддерживаемом формате', 'error', 4000); return; }
+    if (!list.segments.length) { toast('В файле нет корректных записей для импорта', 'error', 4000); return; }
     if (!rawList.name) list.name = baseName(file);
     if (state.lists.has(list.id)) {
       const existing = state.lists.get(list.id);

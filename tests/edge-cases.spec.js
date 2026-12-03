@@ -112,7 +112,12 @@ test.describe('Повреждённый localStorage', () => {
       const { errors } = await h.openApp(page);
       const keys = await existingKeys(page);
       test.skip(!keys.length, 'приложение ничего не хранит в localStorage');
-      await page.evaluate(([ks, v]) => ks.forEach((k) => localStorage.setItem(k, v)), [keys, value]);
+      // The app may flush state on pagehide, so corrupt the keys at the start of the next load.
+      await page.addInitScript(([ks, v]) => {
+        if (sessionStorage.getItem('__corrupted')) return;
+        sessionStorage.setItem('__corrupted', '1');
+        ks.forEach((k) => localStorage.setItem(k, v));
+      }, [keys, value]);
       await page.reload();
       await page.clock.runFor(1000);
       await expect(h.textarea(page)).toBeVisible();
@@ -165,41 +170,38 @@ test.describe('Некорректные файлы импорта', () => {
     ['image.png', 'image/png', Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')],
   ];
 
-  test('импорт мусорных файлов не ломает приложение и не меняет данные молча', async ({ page }) => {
-    const { errors } = await h.openApp(page);
-    await h.setList(page, ['Альфа', 'Бета']);
-    await page.clock.runFor(5000);
-    const inputs = page.locator('input[type="file"]');
-    const count = await inputs.count();
-    test.skip(!count, 'нет input[type=file] для импорта');
+  // One fresh page per file, so a file that legitimately imports can't leak into the next check.
+  for (const [name, mimeType, content] of FILES) {
+    test(`импорт «${name}» не ломает приложение и не меняет данные молча`, async ({ page }) => {
+      const { errors } = await h.openApp(page);
+      await h.setList(page, ['Альфа', 'Бета']);
+      await page.clock.runFor(5000);
+      const inputs = page.locator('input[type="file"]');
+      const count = await inputs.count();
+      test.skip(!count, 'нет input[type=file] для импорта');
 
-    const problems = [];
-    for (let i = 0; i < count; i++) {
-      for (const [name, mimeType, content] of FILES) {
+      const problems = [];
+      const buffer = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+      for (let i = 0; i < count; i++) {
         const before = await h.storageSnapshot(page);
-        const buffer = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
         const n = errors.length;
         await inputs.nth(i).setInputFiles({ name, mimeType, buffer }).catch((e) => problems.push(`${name}: ${e.message}`));
         await page.clock.runFor(3000);
-        if (errors.length > n) problems.push(`input #${i}, ${name}: ${errors.slice(n).join(' | ')}`);
-        const polluted = await page.evaluate(() => ({}).polluted);
-        if (polluted) problems.push(`${name}: prototype pollution`);
+        if (errors.length > n) problems.push(`input #${i}: ${errors.slice(n).join(' | ')}`);
+        if (await page.evaluate(() => ({}).polluted)) problems.push(`input #${i}: prototype pollution`);
         const after = await h.storageSnapshot(page);
-        // Only structural junk must never be saved. Text-like files may legitimately become a list.
+        // Structural junk must never be saved. Text-like files may legitimately become a list.
         if (name.endsWith('.json') && name !== 'proto.json' && JSON.stringify(before) !== JSON.stringify(after)) {
           const changed = Object.keys(after).filter((k) => before[k] !== after[k]);
-          problems.push(`input #${i}, ${name}: изменены данные (${changed.join(', ')})`);
+          problems.push(`input #${i} (${await inputs.nth(i).getAttribute('id')}): изменены данные (${changed.join(', ')})`);
         }
-        // Close whatever modal/notice the import opened.
         await page.keyboard.press('Escape');
         await page.clock.runFor(300);
-        await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
-        await page.evaluate((b) => { for (const [k, v] of Object.entries(b)) localStorage.setItem(k, v); }, before);
       }
-    }
-    expect(problems, problems.join('\n')).toEqual([]);
-    expect(errors, errors.join('\n')).toEqual([]);
-  });
+      expect(problems, problems.join('\n')).toEqual([]);
+      expect(errors, errors.join('\n')).toEqual([]);
+    });
+  }
 });
 
 test.describe('Пользовательский текст не исполняется', () => {
