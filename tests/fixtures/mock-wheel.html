@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Mock wheel (test harness self-check)</title>
+<style>#resultModal{display:none}#resultModal.open{display:block}</style></head>
+<body>
+<!-- Minimal stand-in used only to check the test harness itself. Not the app. -->
+<canvas id="wheelCanvas" width="400" height="400"></canvas>
+<button id="spinBtn">Крутить</button>
+<textarea id="segmentsInput"></textarea><span id="segmentCount">0</span>
+<input type="file" id="importFile">
+<div id="notice"></div>
+<div id="resultModal" role="dialog"><h2>Результат</h2><div id="resultText"></div><button id="closeBtn">Закрыть</button><button id="hideBtn">Скрыть сегмент</button></div>
+<script>
+const COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6'];
+let items = [], rotation = 0, spinning = false, last = null, hidden = new Set();
+const ta = document.getElementById('segmentsInput'), cv = document.getElementById('wheelCanvas');
+function load() { try { const d = JSON.parse(localStorage.getItem('mock')); if (d && Array.isArray(d.items)) ta.value = d.items.join('\n'); } catch (e) {} }
+function save() { try { localStorage.setItem('mock', JSON.stringify({ items })); } catch (e) { document.getElementById('notice').textContent = 'Данные не сохранены'; } }
+function visible() { return items.map((l, i) => ({ l, i })).filter((x) => !hidden.has(x.i)); }
+function segs() { const v = visible(), sp = 2 * Math.PI / (v.length || 1); return v.map((x, k) => ({ label: x.l, color: COLORS[x.i % COLORS.length], weight: 1, hidden: false, startAngle: k * sp, endAngle: (k + 1) * sp })); }
+function draw() { const c = cv.getContext('2d'); c.clearRect(0, 0, 400, 400); for (const s of segs()) { c.beginPath(); c.moveTo(200, 200); c.arc(200, 200, 190, rotation + s.startAngle, rotation + s.endAngle); c.fillStyle = s.color; c.fill(); } }
+function parse() { items = ta.value.split('\n').map((s) => s.trim()).filter(Boolean); hidden.clear(); document.getElementById('segmentCount').textContent = items.length; draw(); save(); }
+function rnd() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 2 ** 32; }
+function spin() {
+  const s = segs(); if (spinning || !s.length) return;
+  const w = s[Math.floor(rnd() * s.length)], mid = (w.startAngle + w.endAngle) / 2;
+  const from = rotation, to = from + 10 * Math.PI + (((-mid - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  spinning = true; ta.readOnly = true; const t0 = performance.now(), dur = 6000;
+  (function frame(t) { const p = Math.min(1, (t - t0) / dur); rotation = from + (to - from) * (1 - (1 - p) ** 3); draw();
+    if (p < 1) return requestAnimationFrame(frame);
+    spinning = false; ta.readOnly = false; last = w.label; document.getElementById('resultText').textContent = w.label; document.getElementById('resultModal').classList.add('open'); })(t0);
+}
+ta.addEventListener('input', parse);
+document.getElementById('spinBtn').onclick = spin;
+document.getElementById('closeBtn').onclick = () => document.getElementById('resultModal').classList.remove('open');
+document.getElementById('hideBtn').onclick = () => { hidden.add(items.indexOf(last)); document.getElementById('resultModal').classList.remove('open'); draw(); };
+document.addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target !== ta) { e.preventDefault(); spin(); } if (e.key === 'Escape') document.getElementById('resultModal').classList.remove('open'); });
+document.getElementById('importFile').onchange = async (e) => { const t = await e.target.files[0].text(); try { const d = JSON.parse(t); if (!d || !Array.isArray(d.segments) || !d.segments.every((x) => typeof x === 'string')) throw 0; ta.value = d.segments.join('\n'); parse(); } catch (_) { document.getElementById('notice').textContent = 'Некорректный файл'; } e.target.value = ''; };
+window.__wheelDebug = { getState: () => ({ rotation, pointerAngle: 0, segments: segs(), spinning, lastResult: last }) };
+load(); parse();
+</script></body></html>
