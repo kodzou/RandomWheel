@@ -1,0 +1,2129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Колесо фортуны</title>
+<style>
+:root {
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --border: #d9dce3;
+  --text: #1c1f26;
+  --muted: #646b7a;
+  --accent: #3563e9;
+  --accent-text: #ffffff;
+  --danger: #d93838;
+  --ok: #1f9d55;
+  --shadow: 0 6px 24px rgba(20, 24, 40, .12);
+  --wheel-rim: #ffffff;
+  --wheel-rim-shadow: rgba(0, 0, 0, .18);
+  --pointer: #1c1f26;
+  --radius: 10px;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #15171c;
+  --surface: #1f2229;
+  --surface-2: #2a2e37;
+  --border: #383d48;
+  --text: #e9ebf0;
+  --muted: #9aa1b0;
+  --accent: #6b8cff;
+  --accent-text: #0e1220;
+  --danger: #ff6b6b;
+  --ok: #4cd38a;
+  --shadow: 0 6px 24px rgba(0, 0, 0, .45);
+  --wheel-rim: #2a2e37;
+  --wheel-rim-shadow: rgba(0, 0, 0, .5);
+  --pointer: #f2f3f7;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--app-bg, var(--bg));
+  color: var(--text);
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 7px 12px;
+  line-height: 1.2;
+  transition: background .15s, border-color .15s, opacity .15s;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+button.danger { color: var(--danger); }
+button.danger.solid { background: var(--danger); color: #fff; border-color: var(--danger); }
+button.icon { display: inline-flex; align-items: center; gap: 6px; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- Top bar ---------- */
+.topbar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.topbar h1 { font-size: 19px; margin: 0 auto 0 0; font-weight: 700; white-space: nowrap; }
+.save-status { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.save-status.error { color: var(--danger); font-weight: 600; }
+.topbar .lbl { display: inline; }
+
+/* ---------- Main ---------- */
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  min-height: 0;
+  height: calc(100vh - 53px);
+}
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.wheel-wrap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+#wheelCanvas { display: block; cursor: pointer; touch-action: manipulation; }
+.spin-btn {
+  position: absolute; left: 50%; top: 50%;
+  width: var(--hub, 90px); height: var(--hub, 90px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 4px solid var(--wheel-rim);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 800;
+  font-size: calc(var(--hub, 90px) * .2);
+  padding: 0;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .3);
+  user-select: none;
+}
+.spin-btn:hover:not(:disabled) { background: var(--surface-2); }
+.spin-btn:active:not(:disabled) { transform: translate(-50%, -50%) scale(.96); }
+body.spinning .spin-btn { cursor: progress; }
+#fsExit {
+  display: none;
+  position: fixed; top: 12px; right: 12px; z-index: 50;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%;
+  align-items: center; justify-content: center;
+  opacity: .75;
+}
+#fsExit:hover { opacity: 1; }
+
+/* ---------- Panel ---------- */
+.panel {
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px;
+  min-height: 0;
+}
+.row { display: flex; gap: 8px; align-items: center; }
+.row > .grow { flex: 1; min-width: 0; }
+select, input[type="text"], input[type="number"] {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.tabs { display: flex; background: var(--surface-2); border-radius: 9px; padding: 3px; gap: 3px; }
+.tabs button { flex: 1; border: none; background: transparent; padding: 6px; }
+.tabs button.active { background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .15); font-weight: 600; }
+#segmentsInput {
+  flex: 1; min-height: 160px; width: 100%;
+  resize: none;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface);
+  padding: 10px; line-height: 1.45;
+  white-space: pre; overflow-wrap: normal; overflow: auto;
+}
+#segmentsInput[readonly] { opacity: .65; }
+#segTable { flex: 1; min-height: 160px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+#segTable table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#segTable td, #segTable th { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+#segTable th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; font-size: 12px; color: var(--muted); z-index: 1; }
+#segTable td.t { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#segTable tr.off td.t { text-decoration: line-through; color: var(--muted); }
+#segTable input[type="color"] { width: 30px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: none; cursor: pointer; }
+#segTable input[type="number"] { width: 64px; padding: 3px 5px; }
+#segTable button { padding: 2px 7px; font-size: 13px; }
+.empty-note { padding: 14px; color: var(--muted); text-align: center; }
+.counter { font-size: 13px; color: var(--muted); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.actions button { font-size: 14px; padding: 7px 8px; }
+
+/* ---------- Fullscreen ---------- */
+body.fs .topbar, body.fs .panel { display: none; }
+body.fs .main { grid-template-columns: 1fr; height: 100vh; }
+body.fs #fsExit { display: inline-flex; }
+body.fs-fallback { position: fixed; inset: 0; }
+
+/* ---------- Modals ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(10, 12, 20, .5);
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+  animation: fade .15s ease-out;
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop { from { transform: scale(.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.modal {
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  width: min(520px, 100%);
+  max-height: calc(100vh - 32px);
+  display: flex; flex-direction: column;
+  animation: pop .18s ease-out;
+}
+.modal.wide { width: min(760px, 100%); }
+.modal header { display: flex; align-items: center; gap: 10px; padding: 14px 18px 6px; }
+.modal header h2 { margin: 0; font-size: 18px; flex: 1; }
+.modal header .x { border: none; background: transparent; font-size: 20px; padding: 2px 8px; color: var(--muted); }
+.modal .body { padding: 8px 18px; overflow: auto; }
+.modal footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; }
+.modal p { margin: 6px 0; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.modal input[type="text"] { width: 100%; }
+#resultText {
+  font-size: clamp(26px, 5vw, 44px);
+  font-weight: 800;
+  text-align: center;
+  padding: 18px 6px 20px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.result-swatch { width: 54px; height: 8px; border-radius: 4px; margin: 4px auto 0; }
+.settings-grid { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; }
+.settings-grid label { color: var(--text); }
+.settings-grid .ctl { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.settings-grid input[type="range"] { width: 140px; }
+.settings-grid input[type="number"] { width: 66px; }
+.settings-grid input[type="checkbox"] { width: 18px; height: 18px; }
+.settings-grid input[type="color"] { width: 40px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 6px; }
+.pal-preview { display: flex; height: 10px; border-radius: 4px; overflow: hidden; width: 140px; }
+.pal-preview span { flex: 1; }
+.lists-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lists-table td { padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.lists-table tr.active td:first-child { font-weight: 700; }
+.lists-table .name { word-break: break-word; }
+.lists-table .meta { color: var(--muted); font-size: 12px; }
+.lists-table .btns { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.lists-table .btns button { padding: 4px 8px; font-size: 13px; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--accent); color: var(--accent-text); margin-left: 6px; vertical-align: middle; font-weight: 600; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.hist-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.hist-table th, .hist-table td { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); }
+.hist-table th { color: var(--muted); font-size: 12px; font-weight: 600; }
+.hist-table td:last-child { word-break: break-word; }
+
+/* ---------- Toasts ---------- */
+#toasts {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+  z-index: 300; display: flex; flex-direction: column; gap: 8px; align-items: center;
+  pointer-events: none; width: min(560px, calc(100% - 24px));
+}
+.toast {
+  background: var(--text); color: var(--bg);
+  padding: 10px 16px; border-radius: 9px; box-shadow: var(--shadow);
+  font-size: 14px; max-width: 100%; word-break: break-word; text-align: center;
+  animation: pop .18s ease-out;
+}
+.toast.error { background: var(--danger); color: #fff; }
+.toast.big { font-size: 20px; font-weight: 700; padding: 14px 22px; }
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 200; }
+
+@media (max-width: 860px) {
+  .main { display: block; height: auto; }
+  .stage { height: min(100vw, 72vh); }
+  .panel { border-left: none; border-top: 1px solid var(--border); }
+  #segmentsInput, #segTable { min-height: 220px; max-height: 50vh; }
+  body.fs .stage { height: 100vh; }
+  body.fs .main { display: block; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: 8px 10px; gap: 6px; }
+  .topbar .lbl { display: none; }
+  .topbar h1 { font-size: 17px; }
+  .save-status { display: none; }
+  .save-status.error { display: inline; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1>Колесо фортуны</h1>
+  <span class="save-status" id="saveStatus" aria-live="polite"></span>
+  <button class="icon" id="listsBtn" title="Сохранённые списки">
+    <svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lbl">Списки</span>
+  </button>
+  <button class="icon" id="historyBtn" title="История результатов">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="lbl">История</span>
+  </button>
+  <button class="icon" id="settingsBtn" title="Настройки">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lbl">Настройки</span>
+  </button>
+  <button class="icon" id="themeBtn" title="Светлая / тёмная тема">
+    <svg class="i" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
+  <button class="icon" id="fsBtn" title="Полноэкранный режим (F)">
+    <svg class="i" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+  </button>
+</header>
+
+<main class="main">
+  <section class="stage" id="stage">
+    <div class="wheel-wrap" id="wheelWrap">
+      <canvas id="wheelCanvas" role="img" aria-label="Колесо фортуны"></canvas>
+      <button class="spin-btn" id="spinBtn" title="Крутить (Пробел)">Крутить</button>
+    </div>
+  </section>
+  <aside class="panel" id="panel">
+    <div class="row">
+      <select id="listSelect" class="grow" title="Активный список" data-lock></select>
+      <button id="newListBtn" title="Новый список" data-lock>+</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button id="modeText" class="active" role="tab">Текст</button>
+      <button id="modeTable" role="tab">Цвет и вес</button>
+    </div>
+    <textarea id="segmentsInput" spellcheck="false" placeholder="Одна запись — одна строка" aria-label="Записи колеса"></textarea>
+    <div id="segTable" hidden></div>
+    <div class="counter" id="segmentCount"></div>
+    <div class="actions">
+      <button id="shuffleBtn" data-lock>Перемешать</button>
+      <button id="sortBtn" data-lock>Сортировать</button>
+      <button id="dedupeBtn" data-lock>Удалить дубликаты</button>
+      <button id="restoreBtn" data-lock>Восстановить скрытые сегменты</button>
+      <button id="clearBtn" class="danger" data-lock>Очистить список</button>
+      <button id="importBtn" data-lock>Импорт файла</button>
+    </div>
+  </aside>
+</main>
+
+<button id="fsExit" title="Выйти из полноэкранного режима (Esc)" aria-label="Выйти из полноэкранного режима">
+  <svg class="i" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+</button>
+<input type="file" id="importFile" accept=".txt,.csv,.json,text/plain,text/csv,application/json" hidden>
+<input type="file" id="restoreFile" accept=".json,application/json" hidden>
+<canvas id="confetti" hidden></canvas>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+(function () {
+'use strict';
+
+/* =====================================================================
+ * Утилиты
+ * ===================================================================== */
+const TAU = Math.PI * 2;
+const $ = (id) => document.getElementById(id);
+const mod = (a, n) => ((a % n) + n) % n;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+function el(tag, props, children) {
+  const node = document.createElement(tag);
+  if (props) {
+    for (const k in props) {
+      const v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'text') node.textContent = v;
+      else if (k === 'class') node.className = v;
+      else if (k === 'style') node.style.cssText = v;
+      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+      else if (v === true) node.setAttribute(k, '');
+      else node.setAttribute(k, v);
+    }
+  }
+  if (children) for (const c of children) if (c != null) node.append(c);
+  return node;
+}
+
+function fmtDate(ts) {
+  try { return new Date(ts).toLocaleString('ru-RU'); } catch (e) { return String(ts); }
+}
+function safeFileName(name) {
+  return (String(name).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'список').slice(0, 80);
+}
+function isEditable(t) {
+  if (!t || !t.tagName) return false;
+  const tag = t.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable;
+}
+function debounce(fn, ms) {
+  let t = 0;
+  const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+  d.flush = (...a) => { clearTimeout(t); fn(...a); };
+  d.cancel = () => clearTimeout(t);
+  return d;
+}
+
+/* =====================================================================
+ * Генерация случайного результата
+ * ===================================================================== */
+const RNG = (function () {
+  const c = (typeof crypto !== 'undefined' && crypto && typeof crypto.getRandomValues === 'function') ? crypto : null;
+  const buf = new Uint32Array(2);
+  function uint32() {
+    if (c) { try { c.getRandomValues(buf); return buf[0]; } catch (e) { /* fallback */ } }
+    return Math.floor(Math.random() * 4294967296) >>> 0;
+  }
+  // Равномерное число [0, 1) с 53 битами точности.
+  function float() {
+    if (c) {
+      try {
+        c.getRandomValues(buf);
+        return ((buf[0] >>> 5) * 67108864 + (buf[1] >>> 6)) / 9007199254740992;
+      } catch (e) { /* fallback */ }
+    }
+    return Math.random();
+  }
+  // Равномерное целое [0, n) без смещения (метод отбраковки).
+  function int(n) {
+    if (n <= 1) return 0;
+    if (n > 4294967296) return Math.floor(float() * n);
+    const limit = 4294967296 - (4294967296 % n);
+    let x;
+    do { x = uint32(); } while (x >= limit);
+    return x % n;
+  }
+  // Выбор индекса пропорционально весам.
+  function weighted(weights) {
+    let total = 0;
+    for (const w of weights) total += w;
+    const r = float() * total;
+    let acc = 0;
+    for (let i = 0; i < weights.length; i++) {
+      acc += weights[i];
+      if (r < acc) return i;
+    }
+    return weights.length - 1;
+  }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = int(i + 1);
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+  return { float, int, weighted, shuffle, secure: !!c };
+})();
+
+/* =====================================================================
+ * Управление состоянием приложения
+ * ===================================================================== */
+const PALETTES = {
+  bright:  { name: 'Яркая',      colors: ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa', '#d81b60'] },
+  pastel:  { name: 'Пастельная', colors: ['#ffadad', '#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#a0c4ff', '#bdb2ff', '#ffc6ff'] },
+  rainbow: { name: 'Спектр',     colors: ['#ff595e', '#ff924c', '#ffca3a', '#8ac926', '#2a9d8f', '#1982c4', '#4267ac', '#6a4c93'] },
+  ocean:   { name: 'Океан',      colors: ['#03045e', '#48cae4', '#0077b6', '#ade8f4', '#023e8a', '#90e0ef', '#0096c7', '#caf0f8'] },
+  autumn:  { name: 'Осень',      colors: ['#7f2704', '#fdd0a2', '#d94801', '#dfc27d', '#8c510a', '#fd8d3c', '#543005', '#f6e8c3'] },
+  mono:    { name: 'Монохром',   colors: ['#212529', '#adb5bd', '#495057', '#dee2e6', '#343a40', '#ced4da', '#6c757d', '#f1f3f5'] }
+};
+
+const DEFAULT_SETTINGS = Object.freeze({
+  duration: 6,
+  sound: true,
+  volume: 70,
+  confetti: true,
+  showResult: true,
+  autoHide: false,
+  palette: 'bright',
+  bgColor: '',
+  theme: 'system',
+  borders: true
+});
+
+const state = {
+  settings: Object.assign({}, DEFAULT_SETTINGS),
+  lists: new Map(),     // id -> list
+  order: [],            // порядок списков
+  activeId: null,
+  spinning: false,
+  rotation: 0,          // текущий угол поворота колеса, рад
+  editMode: 'text',
+  pendingHide: null,    // сегмент для автоскрытия
+  lastResult: null
+};
+
+function activeList() { return state.lists.get(state.activeId) || null; }
+function visibleSegments(list) {
+  return list ? list.segments.filter((s) => !s.hidden) : [];
+}
+
+function genId() {
+  const r = RNG.int(0xffffff).toString(16).padStart(6, '0');
+  return 'l' + Date.now().toString(36) + r;
+}
+function newSegment(text) { return { text, color: null, weight: 1, hidden: false }; }
+function newList(name, texts) {
+  const now = Date.now();
+  return {
+    id: genId(),
+    name: name || 'Новый список',
+    segments: (texts || []).map(newSegment),
+    createdAt: now,
+    updatedAt: now,
+    history: [],
+    spinCount: 0
+  };
+}
+function cloneList(list, name) {
+  const copy = JSON.parse(JSON.stringify(list));
+  copy.id = genId();
+  copy.name = name;
+  copy.createdAt = copy.updatedAt = Date.now();
+  return copy;
+}
+function uniqueName(base) {
+  const names = new Set([...state.lists.values()].map((l) => l.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) {
+    const n = base + ' (' + i + ')';
+    if (!names.has(n)) return n;
+  }
+}
+
+function cleanText(s) {
+  return String(s).replace(/[\t ]+/g, ' ').replace(/[\r\n]+/g, ' ').trim();
+}
+
+/* Проверка и нормализация данных списка (из хранилища или импорта). */
+function sanitizeList(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!Array.isArray(raw.segments)) return null;
+  const segments = [];
+  for (const s of raw.segments) {
+    let text, color = null, weight = 1, hidden = false;
+    if (typeof s === 'string') text = s;
+    else if (s && typeof s === 'object' && typeof s.text === 'string') {
+      text = s.text;
+      if (typeof s.color === 'string' && HEX_RE.test(s.color)) color = s.color.toLowerCase();
+      const w = Number(s.weight);
+      if (Number.isFinite(w) && w > 0) weight = Math.min(w, 1e6);
+      hidden = s.hidden === true;
+    } else continue;
+    text = cleanText(text);
+    if (!text) continue;
+    segments.push({ text: text.slice(0, 1000), color, weight, hidden });
+  }
+  const now = Date.now();
+  const history = [];
+  if (Array.isArray(raw.history)) {
+    for (const h of raw.history) {
+      if (!h || typeof h !== 'object' || typeof h.text !== 'string') continue;
+      const ts = Number(h.ts);
+      const n = Number(h.n);
+      history.push({
+        n: Number.isInteger(n) && n > 0 ? n : history.length + 1,
+        ts: Number.isFinite(ts) ? ts : now,
+        text: h.text.slice(0, 1000)
+      });
+    }
+  }
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 200) : 'Без названия';
+  const id = typeof raw.id === 'string' && /^[\w-]{1,64}$/.test(raw.id) ? raw.id : genId();
+  const createdAt = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : now;
+  const updatedAt = Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : now;
+  let spinCount = Number.isInteger(raw.spinCount) && raw.spinCount > 0 ? raw.spinCount : 0;
+  for (const h of history) spinCount = Math.max(spinCount, h.n);
+  return { id, name, segments, createdAt, updatedAt, history, spinCount };
+}
+
+function sanitizeSettings(raw) {
+  const s = Object.assign({}, DEFAULT_SETTINGS);
+  if (!raw || typeof raw !== 'object') return s;
+  const d = Number(raw.duration);
+  if (Number.isFinite(d)) s.duration = clamp(Math.round(d), 1, 60);
+  for (const k of ['sound', 'confetti', 'showResult', 'autoHide', 'borders']) {
+    if (typeof raw[k] === 'boolean') s[k] = raw[k];
+  }
+  const v = Number(raw.volume);
+  if (Number.isFinite(v)) s.volume = clamp(Math.round(v), 0, 100);
+  if (typeof raw.palette === 'string' && PALETTES[raw.palette]) s.palette = raw.palette;
+  if (typeof raw.bgColor === 'string' && (raw.bgColor === '' || HEX_RE.test(raw.bgColor))) s.bgColor = raw.bgColor;
+  if (raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'system') s.theme = raw.theme;
+  return s;
+}
+
+/* =====================================================================
+ * Хранение данных (localStorage)
+ * ===================================================================== */
+const Storage = (function () {
+  const KEY_SETTINGS = 'rw:settings';
+  const KEY_INDEX = 'rw:index';
+  const LIST_PREFIX = 'rw:list:';
+  let ls = null;
+  let available = false;
+  try {
+    ls = window.localStorage;
+    const t = 'rw:__test__';
+    ls.setItem(t, '1');
+    ls.removeItem(t);
+    available = true;
+  } catch (e) {
+    available = false;
+  }
+
+  const dirtyLists = new Set();
+  const removedLists = new Set();
+  let dirtyIndex = false, dirtySettings = false;
+  let status = available ? 'saved' : 'unavailable';
+  let lastError = '';
+
+  function readJSON(key) {
+    if (!available) return { ok: false };
+    let raw;
+    try { raw = ls.getItem(key); } catch (e) { return { ok: false }; }
+    if (raw == null) return { ok: true, value: null };
+    try { return { ok: true, value: JSON.parse(raw) }; } catch (e) { return { ok: false, corrupt: true }; }
+  }
+  function write(key, value) {
+    ls.setItem(key, JSON.stringify(value));
+  }
+
+  function load() {
+    const result = { settings: null, lists: [], order: [], activeId: null, corrupted: 0 };
+    if (!available) return result;
+    const s = readJSON(KEY_SETTINGS);
+    if (s.corrupt) result.corrupted++;
+    result.settings = s.value;
+    const idx = readJSON(KEY_INDEX);
+    if (idx.corrupt) result.corrupted++;
+    const index = idx.value && typeof idx.value === 'object' ? idx.value : {};
+    const ids = [];
+    if (Array.isArray(index.order)) for (const id of index.order) if (typeof id === 'string') ids.push(id);
+    // Подбираем списки, которых нет в индексе (например, после сбоя записи индекса).
+    try {
+      for (let i = 0; i < ls.length; i++) {
+        const k = ls.key(i);
+        if (k && k.startsWith(LIST_PREFIX)) {
+          const id = k.slice(LIST_PREFIX.length);
+          if (!ids.includes(id)) ids.push(id);
+        }
+      }
+    } catch (e) { /* ignore */ }
+    for (const id of ids) {
+      const r = readJSON(LIST_PREFIX + id);
+      if (!r.ok) { if (r.corrupt) result.corrupted++; continue; }
+      if (r.value == null) continue;
+      const list = sanitizeList(r.value);
+      if (!list) { result.corrupted++; continue; }
+      if (list.id !== id) list.id = id;
+      if (result.lists.some((l) => l.id === list.id)) continue;
+      result.lists.push(list);
+      result.order.push(list.id);
+    }
+    if (typeof index.activeId === 'string') result.activeId = index.activeId;
+    return result;
+  }
+
+  function flush() {
+    if (!available) { updateStatusUI(); return false; }
+    let ok = true;
+    try {
+      for (const id of removedLists) { ls.removeItem(LIST_PREFIX + id); }
+      removedLists.clear();
+      for (const id of Array.from(dirtyLists)) {
+        const list = state.lists.get(id);
+        if (list) write(LIST_PREFIX + id, list);
+        dirtyLists.delete(id);
+      }
+      if (dirtyIndex) { write(KEY_INDEX, { version: 1, activeId: state.activeId, order: state.order }); dirtyIndex = false; }
+      if (dirtySettings) { write(KEY_SETTINGS, state.settings); dirtySettings = false; }
+    } catch (e) {
+      ok = false;
+      lastError = (e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014))
+        ? 'хранилище браузера переполнено' : 'браузер запретил запись';
+    }
+    const prev = status;
+    status = ok ? 'saved' : 'error';
+    if (!ok && prev !== 'error') toast('Не удалось сохранить данные: ' + lastError + '. Изменения сохранены только до закрытия страницы.', 'error', 6000);
+    updateStatusUI();
+    return ok;
+  }
+  // Если запись упала, повторяем попытку при следующем изменении: все грязные флаги остаются установленными.
+  function markFailedAll() {
+    if (status === 'error') {
+      for (const id of state.order) dirtyLists.add(id);
+      dirtyIndex = true; dirtySettings = true;
+    }
+  }
+
+  const scheduled = debounce(flush, 600);
+  function touch() {
+    if (!available) { status = 'unavailable'; updateStatusUI(); return; }
+    markFailedAll();
+    if (status !== 'error') status = 'pending';
+    updateStatusUI();
+    scheduled();
+  }
+
+  function updateStatusUI() {
+    const elS = $('saveStatus');
+    if (!elS) return;
+    elS.classList.toggle('error', status === 'error' || status === 'unavailable');
+    elS.textContent = {
+      saved: 'Сохранено',
+      pending: 'Сохранение…',
+      error: 'Не сохранено: ' + lastError,
+      unavailable: 'Хранилище недоступно — данные не сохраняются'
+    }[status];
+    elS.title = status === 'unavailable' ? 'localStorage недоступен или заблокирован браузером' : '';
+  }
+
+  return {
+    get available() { return available; },
+    get status() { return status; },
+    load,
+    flush() { scheduled.cancel(); markFailedAll(); return flush(); },
+    markList(id) { dirtyLists.add(id); dirtyIndex = true; touch(); },
+    removeList(id) { dirtyLists.delete(id); removedLists.add(id); dirtyIndex = true; touch(); },
+    markIndex() { dirtyIndex = true; touch(); },
+    markSettings() { dirtySettings = true; touch(); },
+    updateStatusUI
+  };
+})();
+
+/* =====================================================================
+ * Звуковое сопровождение (Web Audio API)
+ * ===================================================================== */
+const Sound = (function () {
+  let ctx = null, master = null, failed = false, lastTick = 0;
+  function ensure() {
+    if (failed) return null;
+    if (!ctx) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) { failed = true; return null; }
+        ctx = new AC();
+        master = ctx.createGain();
+        master.connect(ctx.destination);
+      } catch (e) { failed = true; return null; }
+    }
+    if (ctx.state === 'suspended') { try { ctx.resume().catch(() => {}); } catch (e) { /* ignore */ } }
+    master.gain.value = state.settings.volume / 100;
+    return ctx;
+  }
+  function unlock() { if (state.settings.sound) ensure(); }
+  function tick() {
+    if (!state.settings.sound || state.settings.volume === 0) return;
+    const c = ensure();
+    if (!c || c.state !== 'running') return;
+    const now = c.currentTime;
+    if (now - lastTick < 0.03) return; // не чаще ~33 щелчков в секунду
+    lastTick = now;
+    try {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(1500, now);
+      o.frequency.exponentialRampToValueAtTime(600, now + 0.03);
+      g.gain.setValueAtTime(0.35, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+      o.connect(g); g.connect(master);
+      o.start(now); o.stop(now + 0.05);
+    } catch (e) { /* ignore */ }
+  }
+  function chime() {
+    if (!state.settings.sound || state.settings.volume === 0) return;
+    const c = ensure();
+    if (!c || c.state !== 'running') return;
+    try {
+      const now = c.currentTime;
+      [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.3]].forEach(([f, dt]) => {
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, now + dt);
+        g.gain.exponentialRampToValueAtTime(0.3, now + dt + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dt + 0.6);
+        o.connect(g); g.connect(master);
+        o.start(now + dt); o.stop(now + dt + 0.65);
+      });
+    } catch (e) { /* ignore */ }
+  }
+  function setVolume() { if (master) master.gain.value = state.settings.volume / 100; }
+  return { unlock, tick, chime, setVolume };
+})();
+
+/* =====================================================================
+ * Отрисовка колеса
+ * ===================================================================== */
+const Wheel = (function () {
+  const canvas = $('wheelCanvas');
+  const ctx = canvas.getContext('2d');
+  const wrap = $('wheelWrap');
+  const stage = $('stage');
+  const cache = document.createElement('canvas');
+  const cctx = cache.getContext('2d');
+  let size = 0;          // CSS px
+  let dpr = 1;
+  let cacheValid = false;
+  let layout = [];       // [{seg, start, end, color}] в радианах (локальные координаты колеса)
+  let cumWeights = [];
+  let totalWeight = 0;
+  let drawQueued = false;
+
+  function colorFor(i, n) {
+    const pal = PALETTES[state.settings.palette].colors;
+    const L = pal.length;
+    let c = pal[i % L];
+    // Последний сегмент соседствует с первым — не допускаем одинакового цвета.
+    if (n > 1 && i === n - 1 && i % L === 0) c = pal[Math.floor(L / 2)];
+    return c;
+  }
+  function segColor(seg, visIndex, n) { return seg.color || colorFor(visIndex, n); }
+
+  function textColorFor(hex) {
+    const rgb = [1, 3, 5].map((p) => parseInt(hex.slice(p, p + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    const L = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    // Контраст с белым и с чёрным
+    return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#ffffff' : '#111111';
+  }
+
+  function rebuildLayout() {
+    const segs = visibleSegments(activeList());
+    totalWeight = 0;
+    for (const s of segs) totalWeight += s.weight;
+    layout = [];
+    cumWeights = [];
+    let acc = 0;
+    segs.forEach((s, i) => {
+      const start = (acc / totalWeight) * TAU;
+      acc += s.weight;
+      const end = i === segs.length - 1 ? TAU : (acc / totalWeight) * TAU;
+      cumWeights.push(acc);
+      layout.push({ seg: s, start, end, color: segColor(s, i, segs.length) });
+    });
+  }
+
+  function invalidate() { cacheValid = false; rebuildLayout(); requestDraw(); }
+
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    const pad = Math.max(8, Math.min(w, h) * 0.03);
+    const s = Math.max(120, Math.floor(Math.min(w, h) - pad * 2));
+    const d = window.devicePixelRatio || 1;
+    if (s === size && d === dpr) return;
+    size = s; dpr = d;
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    canvas.style.width = size + 'px';
+    canvas.style.height = size + 'px';
+    wrap.style.width = size + 'px';
+    wrap.style.height = size + 'px';
+    const R = radius();
+    wrap.style.setProperty('--hub', Math.round(clamp(R * 0.42, 56, 170)) + 'px');
+    cacheValid = false;
+    requestDraw();
+  }
+  function radius() { return size * 0.44; }
+
+  function fitText(c, text, maxWidth) {
+    if (c.measureText(text).width <= maxWidth) return text;
+    const chars = Array.from(text);
+    let lo = 0, hi = chars.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (c.measureText(chars.slice(0, mid).join('').trimEnd() + '…').width <= maxWidth) lo = mid; else hi = mid - 1;
+    }
+    return lo === 0 ? '' : chars.slice(0, lo).join('').trimEnd() + '…';
+  }
+
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  function buildCache() {
+    const px = Math.round(size * dpr);
+    cache.width = px; cache.height = px;
+    const c = cctx;
+    const R = radius() * dpr;
+    const cx = px / 2, cy = px / 2;
+    c.clearRect(0, 0, px, px);
+    c.save();
+    c.translate(cx, cy);
+    const rim = cssVar('--wheel-rim') || '#fff';
+    const n = layout.length;
+    if (n === 0) {
+      c.beginPath(); c.arc(0, 0, R, 0, TAU);
+      c.fillStyle = cssVar('--surface-2'); c.fill();
+      c.fillStyle = cssVar('--muted');
+      c.font = '600 ' + Math.round(R * 0.08) + 'px system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      const list = activeList();
+      const msg = list && list.segments.length ? 'Все сегменты скрыты' : 'Список пуст';
+      c.fillText(msg, 0, -R * 0.62);
+    } else {
+      for (const L of layout) {
+        c.beginPath();
+        if (n > 1) c.moveTo(0, 0);
+        c.arc(0, 0, R, L.start, L.end);
+        c.closePath();
+        c.fillStyle = L.color;
+        c.fill();
+      }
+      if (state.settings.borders && n > 1) {
+        c.strokeStyle = 'rgba(255,255,255,.85)';
+        c.lineWidth = Math.max(0.5, Math.min(2 * dpr, (TAU * R / n) * 0.08));
+        c.beginPath();
+        for (const L of layout) {
+          c.moveTo(0, 0);
+          c.lineTo(Math.cos(L.start) * R, Math.sin(L.start) * R);
+        }
+        c.stroke();
+      }
+      // Подписи
+      const inner = R * 0.24;
+      const outer = R * 0.92;
+      const maxLen = outer - inner;
+      const minFont = 9 * dpr;
+      c.textAlign = 'right';
+      c.textBaseline = 'middle';
+      for (const L of layout) {
+        const span = L.end - L.start;
+        const hLimit = span >= Math.PI ? R * 0.5 : 2 * Math.sin(span / 2) * R * 0.62 * 0.82;
+        let fs = Math.min(R * 0.1, hLimit);
+        if (fs < 4 * dpr) continue; // слишком узкий сегмент для текста
+        c.font = '600 ' + fs + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        const w = c.measureText(L.seg.text).width;
+        if (w > maxLen) {
+          // уменьшаем шрифт, но не меньше ~55% исходного; остальное обрежется многоточием
+          fs = Math.max(Math.min(fs, Math.max(minFont, fs * 0.55)), fs * maxLen / w);
+          c.font = '600 ' + fs + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        }
+        const label = fitText(c, L.seg.text, maxLen);
+        if (!label) continue;
+        c.save();
+        c.rotate((L.start + L.end) / 2);
+        c.fillStyle = textColorFor(L.color);
+        c.fillText(label, outer, 0);
+        c.restore();
+      }
+    }
+    // Обод
+    c.beginPath();
+    c.arc(0, 0, R, 0, TAU);
+    c.lineWidth = Math.max(3 * dpr, R * 0.025);
+    c.strokeStyle = rim;
+    c.stroke();
+    c.restore();
+    cacheValid = true;
+  }
+
+  function drawPointer(c, cx, cy, R) {
+    const len = size * dpr * 0.07;
+    const half = len * 0.42;
+    const tipX = cx + R - len * 0.3;
+    const baseX = tipX + len;
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,.35)';
+    c.shadowBlur = 6 * dpr;
+    c.shadowOffsetY = 2 * dpr;
+    c.beginPath();
+    c.moveTo(tipX, cy);
+    c.lineTo(baseX, cy - half);
+    c.quadraticCurveTo(baseX + half * 0.35, cy, baseX, cy + half);
+    c.closePath();
+    c.fillStyle = cssVar('--pointer');
+    c.fill();
+    c.restore();
+    c.save();
+    c.beginPath();
+    c.moveTo(tipX, cy);
+    c.lineTo(baseX, cy - half);
+    c.quadraticCurveTo(baseX + half * 0.35, cy, baseX, cy + half);
+    c.closePath();
+    c.lineWidth = 2 * dpr;
+    c.strokeStyle = cssVar('--wheel-rim');
+    c.stroke();
+    c.restore();
+  }
+
+  function draw() {
+    drawQueued = false;
+    if (!size) return;
+    if (!cacheValid) buildCache();
+    const px = canvas.width;
+    const cx = px / 2, cy = px / 2;
+    const R = radius() * dpr;
+    ctx.clearRect(0, 0, px, px);
+    // Тень колеса
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, TAU);
+    ctx.shadowColor = cssVar('--wheel-rim-shadow');
+    ctx.shadowBlur = 18 * dpr;
+    ctx.shadowOffsetY = 4 * dpr;
+    ctx.fillStyle = cssVar('--wheel-rim');
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(state.rotation);
+    ctx.drawImage(cache, -cx, -cy);
+    ctx.restore();
+    drawPointer(ctx, cx, cy, R);
+  }
+  function requestDraw() {
+    if (drawQueued) return;
+    drawQueued = true;
+    requestAnimationFrame(draw);
+  }
+
+  // Индекс сегмента (в layout) под стрелкой при заданном повороте.
+  // Стрелка находится на угле 0 (справа); точка колеса под ней имеет локальный угол -rotation.
+  function indexAt(rotation) {
+    const n = layout.length;
+    if (!n) return -1;
+    const a = mod(-rotation, TAU);
+    const target = (a / TAU) * totalWeight;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cumWeights[mid] > target) hi = mid; else lo = mid + 1;
+    }
+    // Точная проверка по углам, на случай погрешностей округления
+    let i = lo;
+    while (i > 0 && a < layout[i].start) i--;
+    while (i < n - 1 && a >= layout[i].end) i++;
+    return i;
+  }
+
+  function hitTest(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    const x = clientX - r.left - r.width / 2;
+    const y = clientY - r.top - r.height / 2;
+    return Math.hypot(x, y) <= radius();
+  }
+
+  window.addEventListener('resize', () => { resize(); });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => resize()).observe(stage);
+
+  return {
+    resize, invalidate, requestDraw, draw, indexAt, hitTest,
+    get layout() { return layout; },
+    get totalWeight() { return totalWeight; },
+    colorFor, textColorFor
+  };
+})();
+
+/* =====================================================================
+ * Анимация вращения
+ * ===================================================================== */
+const Spinner = (function () {
+  const ACCEL = 0.1; // доля времени на разгон
+  const VMAX = 1 / (ACCEL / 2 + (1 - ACCEL) / 3);
+  // Профиль: линейный разгон, затем квадратичное замедление скорости до нуля.
+  function ease(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    if (t < ACCEL) return VMAX * t * t / (2 * ACCEL);
+    const u = (1 - t) / (1 - ACCEL);
+    return VMAX * (ACCEL / 2 + (1 - ACCEL) / 3 * (1 - u * u * u));
+  }
+
+  function spin() {
+    if (state.spinning) return;
+    applyPendingHide();
+    const list = activeList();
+    const layout = Wheel.layout;
+    if (!list || !layout.length) {
+      toast(list && list.segments.length ? 'Все сегменты скрыты. Восстановите их, чтобы крутить колесо.' : 'Список пуст. Добавьте записи.', 'error');
+      return;
+    }
+    Sound.unlock();
+    // 1. Сначала выбираем победителя случайно (пропорционально весам).
+    const winner = RNG.weighted(layout.map((L) => L.seg.weight));
+    const L = layout[winner];
+    // 2. Случайная точка внутри сегмента (с отступом от границ).
+    const span = L.end - L.start;
+    const margin = span * 0.08;
+    const targetLocal = L.start + margin + RNG.float() * (span - 2 * margin);
+    // 3. Конечный угол: под стрелкой (угол 0) должна оказаться точка targetLocal.
+    const start = mod(state.rotation, TAU);
+    const duration = state.settings.duration * 1000;
+    const turns = clamp(Math.round(state.settings.duration * 1.1), 3, 40) + RNG.int(2);
+    const delta = mod(-targetLocal - start, TAU);
+    const end = start + turns * TAU + delta;
+    state.rotation = start;
+
+    state.spinning = true;
+    setLocked(true);
+    let lastIndex = Wheel.indexAt(start);
+    const t0 = performance.now();
+
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / duration);
+      state.rotation = start + (end - start) * ease(t);
+      const idx = Wheel.indexAt(state.rotation);
+      if (idx !== lastIndex) { lastIndex = idx; Sound.tick(); }
+      Wheel.draw();
+      if (t < 1) { requestAnimationFrame(frame); return; }
+      state.rotation = end;
+      Wheel.draw();
+      // 4. Проверка: сегмент под стрелкой должен совпадать с выбранным.
+      let finalIdx = Wheel.indexAt(end);
+      if (finalIdx !== winner) {
+        console.warn('Несовпадение угла остановки', finalIdx, winner);
+      }
+      const seg = Wheel.layout[finalIdx].seg;
+      state.rotation = mod(end, TAU);
+      state.spinning = false;
+      setLocked(false);
+      onSpinEnd(seg);
+    }
+    requestAnimationFrame(frame);
+  }
+  return { spin, ease };
+})();
+
+function onSpinEnd(seg) {
+  const list = activeList();
+  state.lastResult = seg.text;
+  if (list) {
+    list.spinCount = (list.spinCount || 0) + 1;
+    list.history.push({ n: list.spinCount, ts: Date.now(), text: seg.text });
+    touchList(list, false);
+  }
+  Sound.chime();
+  if (state.settings.confetti) Confetti.burst();
+  if (state.settings.autoHide) state.pendingHide = seg;
+  if (state.settings.showResult) {
+    openResultModal(seg);
+  } else {
+    toast(seg.text, 'big', 3500);
+    applyPendingHide();
+  }
+}
+
+function applyPendingHide() {
+  const seg = state.pendingHide;
+  state.pendingHide = null;
+  const list = activeList();
+  if (!seg || !list || !list.segments.includes(seg) || seg.hidden) return;
+  seg.hidden = true;
+  touchList(list);
+  refreshListUI();
+}
+
+function setLocked(locked) {
+  document.body.classList.toggle('spinning', locked);
+  $('spinBtn').disabled = false; // кнопка остаётся видимой; повторные нажатия игнорируются
+  $('segmentsInput').readOnly = locked;
+  document.querySelectorAll('[data-lock]').forEach((b) => { b.disabled = locked; });
+  document.querySelectorAll('#segTable input, #segTable button').forEach((b) => { b.disabled = locked; });
+  if (!locked) { updateCounter(); if (state.editMode === 'table') renderSegTable(); }
+}
+function guardSpin() {
+  if (state.spinning) { toast('Дождитесь остановки колеса'); return true; }
+  return false;
+}
+
+/* =====================================================================
+ * Конфетти
+ * ===================================================================== */
+const Confetti = (function () {
+  const canvas = $('confetti');
+  const ctx = canvas.getContext('2d');
+  let parts = [], running = false, last = 0;
+  function burst() {
+    canvas.hidden = false;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const colors = PALETTES.bright.colors.concat(['#ffffff', '#ffd700']);
+    const count = Math.min(220, Math.round(innerWidth / 5));
+    for (let i = 0; i < count; i++) {
+      const fromLeft = i % 2 === 0;
+      const ang = (fromLeft ? -Math.PI / 3 : -2 * Math.PI / 3) + (Math.random() - 0.5) * 0.9;
+      const sp = 9 + Math.random() * 11;
+      parts.push({
+        x: fromLeft ? -10 : innerWidth + 10,
+        y: innerHeight * (0.55 + Math.random() * 0.3),
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        w: 6 + Math.random() * 6,
+        h: 8 + Math.random() * 8,
+        rot: Math.random() * TAU,
+        vr: (Math.random() - 0.5) * 0.4,
+        color: colors[i % colors.length],
+        life: 0
+      });
+    }
+    if (!running) { running = true; last = performance.now(); requestAnimationFrame(step); }
+  }
+  function step(now) {
+    const dt = Math.min(2.5, (now - last) / 16.67);
+    last = now;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    parts = parts.filter((p) => p.y < innerHeight + 40 && p.life < 420);
+    for (const p of parts) {
+      p.life += dt;
+      p.vy += 0.28 * dt;
+      p.vx *= Math.pow(0.985, dt);
+      p.vy *= Math.pow(0.985, dt);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.scale(1, Math.cos(p.life * 0.15));
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    if (parts.length) requestAnimationFrame(step);
+    else { running = false; ctx.clearRect(0, 0, innerWidth, innerHeight); canvas.hidden = true; }
+  }
+  return { burst };
+})();
+
+/* =====================================================================
+ * Модальные окна, уведомления
+ * ===================================================================== */
+const modalStack = [];
+function topModal() { return modalStack[modalStack.length - 1] || null; }
+
+function openModal(opts) {
+  const closeBtn = el('button', { class: 'x', title: 'Закрыть', 'aria-label': 'Закрыть', text: '×' });
+  const header = el('header', null, [el('h2', { text: opts.title }), closeBtn]);
+  const body = el('div', { class: 'body' }, opts.body ? [opts.body] : []);
+  const footer = el('footer');
+  const modal = el('div', { class: 'modal' + (opts.wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', id: opts.id || null }, [header, body, footer]);
+  const overlay = el('div', { class: 'overlay' }, [modal]);
+  let closed = false;
+  const m = {
+    kind: opts.kind || 'generic',
+    el: modal, body, footer,
+    close(reason) {
+      if (closed) return;
+      closed = true;
+      const i = modalStack.indexOf(m);
+      if (i >= 0) modalStack.splice(i, 1);
+      overlay.remove();
+      if (document.activeElement && overlay.contains(document.activeElement)) document.activeElement.blur();
+      if (opts.onClose) opts.onClose(reason);
+    },
+    dismiss() { m.close('dismiss'); }
+  };
+  closeBtn.addEventListener('click', () => m.dismiss());
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) m.dismiss(); });
+  for (const b of opts.buttons || []) {
+    const btn = el('button', { class: b.kind || '', text: b.label, id: b.id || null });
+    btn.addEventListener('click', () => b.onClick(m));
+    footer.append(btn);
+  }
+  if (!footer.children.length) footer.remove();
+  document.body.append(overlay);
+  modalStack.push(m);
+  const focusTarget = opts.focus ? modal.querySelector(opts.focus) : (modal.querySelector('footer button.primary') || closeBtn);
+  if (focusTarget) setTimeout(() => focusTarget.focus(), 0);
+  return m;
+}
+
+function confirmDialog(message, okLabel, danger) {
+  return new Promise((resolve) => {
+    let result = false;
+    openModal({
+      title: 'Подтверждение',
+      body: el('p', { text: message }),
+      kind: 'confirm',
+      onClose: () => resolve(result),
+      buttons: [
+        { label: 'Отмена', onClick: (m) => m.close() },
+        { label: okLabel || 'OK', kind: danger ? 'danger solid primary' : 'primary', onClick: (m) => { result = true; m.close(); } }
+      ]
+    });
+  });
+}
+function choiceDialog(title, message, choices) {
+  return new Promise((resolve) => {
+    let result = null;
+    openModal({
+      title, kind: 'confirm',
+      body: el('p', { text: message }),
+      onClose: () => resolve(result),
+      buttons: choices.map((c) => ({ label: c.label, kind: c.kind, onClick: (m) => { result = c.value; m.close(); } }))
+    });
+  });
+}
+function promptDialog(title, value) {
+  return new Promise((resolve) => {
+    let result = null;
+    const input = el('input', { type: 'text', maxlength: '200' });
+    input.value = value || '';
+    const submit = (m) => { const v = input.value.trim(); if (!v) { input.focus(); return; } result = v; m.close(); };
+    const m = openModal({
+      title, kind: 'prompt', body: input, focus: 'input',
+      onClose: () => resolve(result),
+      buttons: [
+        { label: 'Отмена', onClick: (mm) => mm.close() },
+        { label: 'OK', kind: 'primary', onClick: submit }
+      ]
+    });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(m); } });
+    setTimeout(() => input.select(), 0);
+  });
+}
+
+function toast(text, kind, ms) {
+  const t = el('div', { class: 'toast' + (kind ? ' ' + kind : ''), text });
+  const box = $('toasts');
+  box.append(t);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => t.remove(), ms || 2600);
+}
+
+/* =====================================================================
+ * Результат вращения
+ * ===================================================================== */
+function openResultModal(seg) {
+  const L = Wheel.layout.find((x) => x.seg === seg);
+  const body = el('div', null, [
+    el('div', { id: 'resultText', text: seg.text }),
+    L ? el('div', { class: 'result-swatch', style: 'background:' + L.color }) : null
+  ]);
+  openModal({
+    title: 'Результат',
+    id: 'resultModal',
+    kind: 'result',
+    body,
+    onClose: () => applyPendingHide(),
+    buttons: [
+      { label: 'Удалить сегмент', kind: 'danger', id: 'resultDelete', onClick: async (m) => {
+        m.close();
+        const ok = await confirmDialog('Удалить «' + seg.text + '» из списка?', 'Удалить', true);
+        if (!ok) return;
+        const list = activeList();
+        const i = list ? list.segments.indexOf(seg) : -1;
+        if (i >= 0) { list.segments.splice(i, 1); touchList(list); refreshListUI(true); toast('Сегмент удалён'); }
+      } },
+      { label: 'Скрыть сегмент', id: 'resultHide', onClick: (m) => {
+        state.pendingHide = null;
+        const list = activeList();
+        if (list && list.segments.includes(seg)) { seg.hidden = true; touchList(list); refreshListUI(); toast('Сегмент скрыт'); }
+        m.close();
+      } },
+      { label: 'Крутить снова', id: 'resultAgain', onClick: (m) => { m.close(); Spinner.spin(); } },
+      { label: 'Закрыть', kind: 'primary', id: 'resultClose', onClick: (m) => m.close() }
+    ]
+  });
+}
+
+/* =====================================================================
+ * Управление списками
+ * ===================================================================== */
+const entriesEl = $('segmentsInput');
+
+function touchList(list, invalidate) {
+  list.updatedAt = Date.now();
+  Storage.markList(list.id);
+  if (invalidate !== false) Wheel.invalidate();
+}
+
+function parseLines(text) {
+  const out = [];
+  for (const line of String(text).split(/\r\n|\r|\n/)) {
+    const t = cleanText(line);
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+/* Сопоставление новых строк со старыми сегментами: сохраняем цвет/вес/видимость
+ * у записей с тем же текстом (по порядку появления). */
+function reconcile(list, lines) {
+  const pool = new Map();
+  for (const s of list.segments) {
+    if (!pool.has(s.text)) pool.set(s.text, []);
+    pool.get(s.text).push(s);
+  }
+  list.segments = lines.map((t) => {
+    const q = pool.get(t);
+    return q && q.length ? q.shift() : newSegment(t);
+  });
+}
+
+const onEntriesInput = debounce(() => {
+  const list = activeList();
+  if (!list || state.spinning) return;
+  reconcile(list, parseLines(entriesEl.value));
+  touchList(list);
+  updateCounter();
+}, 200);
+entriesEl.addEventListener('input', onEntriesInput);
+entriesEl.addEventListener('blur', () => onEntriesInput.flush());
+
+function updateCounter() {
+  const list = activeList();
+  const total = list ? list.segments.length : 0;
+  const vis = list ? visibleSegments(list).length : 0;
+  $('segmentCount').textContent = total === vis
+    ? 'Сегментов: ' + total
+    : 'Активных сегментов: ' + vis + ' из ' + total + ' (скрыто: ' + (total - vis) + ')';
+  $('restoreBtn').disabled = state.spinning || total === vis;
+}
+
+function refreshListUI(textToo) {
+  const list = activeList();
+  if (textToo !== false && state.editMode === 'text') {
+    onEntriesInput.cancel();
+    entriesEl.value = list ? list.segments.map((s) => s.text).join('\n') : '';
+  }
+  if (state.editMode === 'table') renderSegTable();
+  updateCounter();
+  Wheel.invalidate();
+}
+
+function renderListSelect() {
+  const sel = $('listSelect');
+  sel.textContent = '';
+  for (const id of state.order) {
+    const l = state.lists.get(id);
+    sel.append(el('option', { value: id, text: l.name }));
+  }
+  sel.value = state.activeId;
+}
+
+function switchList(id) {
+  if (guardSpin()) { $('listSelect').value = state.activeId; return; }
+  if (!state.lists.has(id)) return;
+  onEntriesInput.flush();
+  state.pendingHide = null;
+  state.activeId = id;
+  Storage.markIndex();
+  renderListSelect();
+  refreshListUI();
+}
+
+function addList(list, activate) {
+  state.lists.set(list.id, list);
+  if (!state.order.includes(list.id)) state.order.push(list.id);
+  Storage.markList(list.id);
+  if (activate) switchList(list.id); else renderListSelect();
+}
+
+async function deleteList(id) {
+  const l = state.lists.get(id);
+  if (!l || guardSpin()) return false;
+  const ok = await confirmDialog('Удалить список «' + l.name + '» вместе с историей? Это действие нельзя отменить.', 'Удалить', true);
+  if (!ok) return false;
+  state.lists.delete(id);
+  state.order = state.order.filter((x) => x !== id);
+  Storage.removeList(id);
+  if (!state.order.length) {
+    const nl = newList('Мой список', []);
+    addList(nl, false);
+  }
+  if (state.activeId === id || !state.lists.has(state.activeId)) switchList(state.order[0]);
+  else renderListSelect();
+  toast('Список удалён');
+  return true;
+}
+
+function manualSave() {
+  onEntriesInput.flush();
+  const list = activeList();
+  if (list) Storage.markList(list.id);
+  if (!Storage.available) { toast('Хранилище браузера недоступно — сохранить список нельзя', 'error', 4000); return; }
+  if (Storage.flush()) toast('Список «' + (list ? list.name : '') + '» сохранён');
+}
+
+// Кнопки панели
+$('listSelect').addEventListener('change', (e) => switchList(e.target.value));
+$('newListBtn').addEventListener('click', async () => {
+  if (guardSpin()) return;
+  const name = await promptDialog('Новый список', uniqueName('Новый список'));
+  if (name) { addList(newList(name, []), true); entriesEl.focus(); }
+});
+$('shuffleBtn').addEventListener('click', () => {
+  const list = activeList(); if (!list || guardSpin()) return;
+  onEntriesInput.flush();
+  RNG.shuffle(list.segments); touchList(list); refreshListUI();
+});
+const collator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
+$('sortBtn').addEventListener('click', () => {
+  const list = activeList(); if (!list || guardSpin()) return;
+  onEntriesInput.flush();
+  list.segments.sort((a, b) => collator.compare(a.text, b.text)); touchList(list); refreshListUI();
+});
+$('dedupeBtn').addEventListener('click', () => {
+  const list = activeList(); if (!list || guardSpin()) return;
+  onEntriesInput.flush();
+  const seen = new Set();
+  const before = list.segments.length;
+  list.segments = list.segments.filter((s) => { if (seen.has(s.text)) return false; seen.add(s.text); return true; });
+  const removed = before - list.segments.length;
+  touchList(list); refreshListUI();
+  toast(removed ? 'Удалено дубликатов: ' + removed : 'Дубликатов нет');
+});
+$('restoreBtn').addEventListener('click', () => {
+  const list = activeList(); if (!list || guardSpin()) return;
+  let n = 0;
+  for (const s of list.segments) if (s.hidden) { s.hidden = false; n++; }
+  state.pendingHide = null;
+  touchList(list); refreshListUI(false);
+  toast(n ? 'Восстановлено сегментов: ' + n : 'Скрытых сегментов нет');
+});
+$('clearBtn').addEventListener('click', async () => {
+  const list = activeList(); if (!list || guardSpin()) return;
+  onEntriesInput.flush();
+  if (!list.segments.length) { toast('Список уже пуст'); return; }
+  const ok = await confirmDialog('Очистить список «' + list.name + '»? Все записи (' + list.segments.length + ') будут удалены.', 'Очистить', true);
+  if (!ok || state.spinning) return;
+  list.segments = []; state.pendingHide = null;
+  touchList(list); refreshListUI();
+});
+
+/* ----- Расширенный режим редактирования: цвет, вес, активность ----- */
+function setEditMode(mode) {
+  onEntriesInput.flush();
+  state.editMode = mode;
+  $('modeText').classList.toggle('active', mode === 'text');
+  $('modeTable').classList.toggle('active', mode === 'table');
+  entriesEl.hidden = mode !== 'text';
+  $('segTable').hidden = mode !== 'table';
+  refreshListUI();
+}
+$('modeText').addEventListener('click', () => setEditMode('text'));
+$('modeTable').addEventListener('click', () => setEditMode('table'));
+
+function renderSegTable() {
+  const box = $('segTable');
+  box.textContent = '';
+  const list = activeList();
+  if (!list || !list.segments.length) {
+    box.append(el('div', { class: 'empty-note', text: 'Список пуст' }));
+    return;
+  }
+  const visIndex = new Map();
+  const vis = visibleSegments(list);
+  vis.forEach((s, i) => visIndex.set(s, i));
+  const tbody = el('tbody');
+  list.segments.forEach((s, i) => {
+    const vi = visIndex.has(s) ? visIndex.get(s) : i;
+    const color = s.color || Wheel.colorFor(vi, Math.max(vis.length, 1));
+    const colorInput = el('input', { type: 'color', title: 'Цвет сегмента', 'data-i': i, 'data-f': 'color' });
+    colorInput.value = color;
+    const weight = el('input', { type: 'number', min: '0.01', step: '0.1', title: 'Вес', 'data-i': i, 'data-f': 'weight' });
+    weight.value = String(s.weight);
+    const active = el('input', { type: 'checkbox', title: 'Активен', 'data-i': i, 'data-f': 'active' });
+    active.checked = !s.hidden;
+    const reset = el('button', { title: 'Цвет по палитре', 'data-i': i, 'data-f': 'reset', text: '↺', disabled: !s.color });
+    tbody.append(el('tr', { class: s.hidden ? 'off' : '' }, [
+      el('td', null, [colorInput]),
+      el('td', { class: 't', title: s.text, text: s.text }),
+      el('td', null, [weight]),
+      el('td', null, [active]),
+      el('td', null, [reset])
+    ]));
+  });
+  box.append(el('table', null, [
+    el('thead', null, [el('tr', null, [
+      el('th', { text: 'Цвет' }), el('th', { text: 'Запись' }), el('th', { text: 'Вес' }), el('th', { text: 'Вкл.' }), el('th', { text: '' })
+    ])]),
+    tbody
+  ]));
+  if (state.spinning) setLocked(true);
+}
+function segTableChange(e) {
+  const t = e.target;
+  const i = Number(t.getAttribute('data-i'));
+  const f = t.getAttribute('data-f');
+  const list = activeList();
+  if (!list || !f || !list.segments[i] || state.spinning) return;
+  const s = list.segments[i];
+  if (f === 'color' && HEX_RE.test(t.value)) {
+    s.color = t.value.toLowerCase();
+    t.closest('tr').querySelector('[data-f="reset"]').disabled = false;
+  } else if (f === 'weight') {
+    const w = Number(String(t.value).replace(',', '.'));
+    if (!(Number.isFinite(w) && w > 0)) { if (e.type === 'change') t.value = String(s.weight); return; }
+    s.weight = Math.min(w, 1e6);
+  } else if (f === 'active') {
+    s.hidden = !t.checked;
+    t.closest('tr').classList.toggle('off', s.hidden);
+    if (state.pendingHide === s) state.pendingHide = null;
+    updateCounter();
+  } else if (f === 'reset' && e.type === 'click') {
+    s.color = null;
+  } else return;
+  touchList(list);
+  if (f === 'active' || f === 'reset') renderSegTableSoon();
+}
+const renderSegTableSoon = debounce(() => { if (state.editMode === 'table') renderSegTable(); }, 50);
+$('segTable').addEventListener('input', segTableChange);
+$('segTable').addEventListener('change', segTableChange);
+$('segTable').addEventListener('click', (e) => { if (e.target.getAttribute && e.target.getAttribute('data-f') === 'reset') segTableChange(e); });
+
+/* ----- Менеджер сохранённых списков ----- */
+function openListsManager() {
+  const body = el('div');
+  let m;
+  const render = () => {
+    body.textContent = '';
+    body.append(el('div', { class: 'toolbar' }, [
+      el('button', { class: 'primary', text: 'Новый список', onclick: async () => {
+        if (guardSpin()) return;
+        const name = await promptDialog('Новый список', uniqueName('Новый список'));
+        if (name) { addList(newList(name, []), true); render(); }
+      } }),
+      el('button', { text: 'Сохранить текущий', onclick: () => manualSave() }),
+      el('button', { text: 'Сохранить как…', onclick: async () => {
+        const cur = activeList(); if (!cur || guardSpin()) return;
+        onEntriesInput.flush();
+        const name = await promptDialog('Сохранить как', uniqueName(cur.name + ' — копия'));
+        if (name) { addList(cloneList(cur, name), true); render(); toast('Сохранено как «' + name + '»'); }
+      } }),
+      el('button', { text: 'Импорт файла', onclick: () => { if (!guardSpin()) $('importFile').click(); } }),
+      el('button', { text: 'Экспорт всех (JSON)', onclick: () => exportAll() }),
+      el('button', { text: 'Восстановить из копии', onclick: () => { if (!guardSpin()) $('restoreFile').click(); } })
+    ]));
+    const tbody = el('tbody');
+    for (const id of state.order) {
+      const l = state.lists.get(id);
+      const isActive = id === state.activeId;
+      const nameCell = el('td', { class: 'name' }, [
+        document.createTextNode(l.name),
+        isActive ? el('span', { class: 'badge', text: 'активный' }) : null,
+        el('div', { class: 'meta', text: 'Записей: ' + l.segments.length + ' · изменён ' + fmtDate(l.updatedAt) + ' · создан ' + fmtDate(l.createdAt) })
+      ]);
+      const btns = el('div', { class: 'btns' }, [
+        isActive ? null : el('button', { class: 'primary', text: 'Открыть', onclick: () => { switchList(id); if (!state.spinning) m.close(); } }),
+        el('button', { text: 'Переименовать', onclick: async () => {
+          const name = await promptDialog('Переименовать список', l.name);
+          if (name && name !== l.name) { l.name = name; touchList(l, false); renderListSelect(); render(); }
+        } }),
+        el('button', { text: 'Копировать', onclick: () => {
+          if (id === state.activeId) onEntriesInput.flush();
+          addList(cloneList(l, uniqueName(l.name + ' — копия')), false); render(); toast('Список скопирован');
+        } }),
+        el('button', { text: 'JSON', title: 'Экспорт в JSON', onclick: () => exportListJSON(l) }),
+        el('button', { text: 'TXT', title: 'Экспорт в TXT', onclick: () => exportListTXT(l) }),
+        el('button', { class: 'danger', text: 'Удалить', onclick: async () => { if (await deleteList(id)) render(); } })
+      ]);
+      tbody.append(el('tr', { class: isActive ? 'active' : '' }, [nameCell, el('td', null, [btns])]));
+    }
+    body.append(el('table', { class: 'lists-table' }, [tbody]));
+  };
+  render();
+  m = openModal({ title: 'Сохранённые списки', body, wide: true, kind: 'lists', id: 'listsModal' });
+  m.render = render;
+}
+$('listsBtn').addEventListener('click', openListsManager);
+
+/* =====================================================================
+ * Импорт и экспорт
+ * ===================================================================== */
+function download(filename, content, mime) {
+  try {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) {
+    toast('Не удалось создать файл: ' + e.message, 'error');
+  }
+}
+function exportListJSON(list) {
+  if (list.id === state.activeId) onEntriesInput.flush();
+  const data = { type: 'wheel-list', version: 1, exportedAt: new Date().toISOString(), list };
+  download(safeFileName(list.name) + '.json', JSON.stringify(data, null, 2), 'application/json;charset=utf-8');
+}
+function exportListTXT(list) {
+  if (list.id === state.activeId) onEntriesInput.flush();
+  download(safeFileName(list.name) + '.txt', '﻿' + list.segments.map((s) => s.text).join('\r\n') + '\r\n', 'text/plain;charset=utf-8');
+}
+function exportAll() {
+  onEntriesInput.flush();
+  const data = {
+    type: 'wheel-backup', version: 1, exportedAt: new Date().toISOString(),
+    settings: state.settings,
+    activeId: state.activeId,
+    lists: state.order.map((id) => state.lists.get(id))
+  };
+  const d = new Date();
+  const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  download('koleso-backup-' + stamp + '.json', JSON.stringify(data, null, 2), 'application/json;charset=utf-8');
+}
+
+async function readFileText(file) {
+  const buf = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, '');
+  } catch (e) {
+    // Файлы из Excel в Windows часто сохранены в кодировке windows-1251
+    try { return new TextDecoder('windows-1251').decode(buf); } catch (e2) { return new TextDecoder('utf-8').decode(buf); }
+  }
+}
+
+function parseCSV(text) {
+  const firstLine = text.split(/\r\n|\r|\n/, 1)[0] || '';
+  const counts = { ';': 0, ',': 0, '\t': 0 };
+  let inQ = false;
+  for (const ch of firstLine) { if (ch === '"') inQ = !inQ; else if (!inQ && ch in counts) counts[ch]++; }
+  const delim = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  const rows = [];
+  let row = [], field = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+      else field += ch;
+    } else if (ch === '"' && field === '') q = true;
+    else if (ch === delim && counts[delim] > 0) { row.push(field); field = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += ch;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  const isNum = (v) => v != null && String(v).trim() !== '' && Number.isFinite(Number(String(v).trim().replace(',', '.')));
+  // Строка заголовка вида «Имя;Вес» пропускается, если во второй строке вес — число.
+  if (rows.length > 1 && rows[0].length > 1 && !isNum(rows[0][1]) && isNum(rows[1][1])) rows.shift();
+  const segments = [];
+  for (const r of rows) {
+    const text0 = cleanText(r[0] || '');
+    if (!text0) continue;
+    const seg = newSegment(text0.slice(0, 1000));
+    if (r.length > 1) {
+      const w = Number(String(r[1]).trim().replace(',', '.'));
+      if (Number.isFinite(w) && w > 0) seg.weight = Math.min(w, 1e6);
+    }
+    segments.push(seg);
+  }
+  return segments;
+}
+
+function baseName(file) { return file.name.replace(/\.[^.]+$/, '') || 'Импорт'; }
+
+async function importFile(file) {
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) { toast('Файл слишком большой', 'error'); return; }
+  let text;
+  try { text = await readFileText(file); } catch (e) { toast('Не удалось прочитать файл', 'error'); return; }
+  const ext = (file.name.match(/\.([^.]+)$/) || [])[1];
+  const lower = (ext || '').toLowerCase();
+  if (lower === 'json' || /^\s*[{[]/.test(text) && lower !== 'txt' && lower !== 'csv') {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { toast('Некорректный JSON-файл', 'error'); return; }
+    if (data && data.type === 'wheel-backup') return restoreBackup(data);
+    const rawList = data && data.type === 'wheel-list' ? data.list : data;
+    const list = sanitizeList(rawList);
+    if (!list) { toast('Файл не содержит списка колеса в поддерживаемом формате', 'error', 4000); return; }
+    if (!rawList.name) list.name = baseName(file);
+    if (state.lists.has(list.id)) {
+      const existing = state.lists.get(list.id);
+      const choice = await choiceDialog('Список уже существует',
+        'Список «' + existing.name + '» с тем же идентификатором уже есть. Перезаписать его данными из файла или создать копию?',
+        [{ label: 'Отмена', value: null }, { label: 'Создать копию', value: 'copy' }, { label: 'Перезаписать', value: 'overwrite', kind: 'danger' }]);
+      if (!choice || state.spinning) return;
+      if (choice === 'copy') { list.id = genId(); list.name = uniqueName(list.name); }
+      else {
+        state.lists.set(list.id, list);
+        Storage.markList(list.id);
+        if (state.activeId === list.id) refreshListUI(); else switchList(list.id);
+        renderListSelect();
+        toast('Список «' + list.name + '» перезаписан');
+        return;
+      }
+    } else list.name = uniqueName(list.name);
+    addList(list, true);
+    toast('Импортирован список «' + list.name + '» (' + list.segments.length + ')');
+    return;
+  }
+  let segments;
+  if (lower === 'csv') segments = parseCSV(text);
+  else segments = parseLines(text).map((t) => newSegment(t.slice(0, 1000)));
+  if (!segments.length) { toast('В файле нет записей для импорта', 'error'); return; }
+  const list = newList(uniqueName(baseName(file)), []);
+  list.segments = segments;
+  addList(list, true);
+  toast('Импортирован список «' + list.name + '» (' + segments.length + ')');
+}
+
+async function restoreBackup(data) {
+  if (!data || data.type !== 'wheel-backup' || !Array.isArray(data.lists)) {
+    toast('Файл не является резервной копией колеса', 'error'); return;
+  }
+  const lists = data.lists.map(sanitizeList).filter(Boolean);
+  const bad = data.lists.length - lists.length;
+  if (!lists.length) { toast('В резервной копии нет корректных списков', 'error'); return; }
+  const choice = await choiceDialog('Восстановление из резервной копии',
+    'В копии списков: ' + lists.length + (bad ? ' (повреждённых пропущено: ' + bad + ')' : '') +
+    '.\n«Заменить всё» удалит текущие списки и настройки. «Добавить» сохранит текущие списки, а совпадающие получат новые идентификаторы.',
+    [{ label: 'Отмена', value: null }, { label: 'Добавить', value: 'merge', kind: 'primary' }, { label: 'Заменить всё', value: 'replace', kind: 'danger' }]);
+  if (!choice || state.spinning) return;
+  if (choice === 'replace') {
+    const ok = await confirmDialog('Все текущие списки (' + state.order.length + ') будут заменены данными из резервной копии. Продолжить?', 'Заменить', true);
+    if (!ok) return;
+    for (const id of state.order) Storage.removeList(id);
+    state.lists.clear(); state.order = [];
+    const seen = new Set();
+    for (const l of lists) { if (seen.has(l.id)) l.id = genId(); seen.add(l.id); addList(l, false); }
+    if (data.settings) { state.settings = sanitizeSettings(data.settings); Storage.markSettings(); applySettings(); }
+    const act = typeof data.activeId === 'string' && state.lists.has(data.activeId) ? data.activeId : state.order[0];
+    state.activeId = null;
+    switchList(act);
+    toast('Данные восстановлены из резервной копии');
+  } else {
+    for (const l of lists) {
+      if (state.lists.has(l.id)) l.id = genId();
+      l.name = uniqueName(l.name);
+      addList(l, false);
+    }
+    toast('Добавлено списков: ' + lists.length);
+  }
+  const top = topModal();
+  if (top && top.kind === 'lists' && top.render) top.render();
+}
+
+$('importBtn').addEventListener('click', () => { if (!guardSpin()) $('importFile').click(); });
+$('importFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  await importFile(f);
+  const top = topModal();
+  if (top && top.kind === 'lists' && top.render) top.render();
+});
+$('restoreFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  let data;
+  try { data = JSON.parse(await readFileText(f)); } catch (err) { toast('Некорректный JSON-файл', 'error'); return; }
+  await restoreBackup(data);
+});
+
+/* =====================================================================
+ * История результатов
+ * ===================================================================== */
+function historyCSV(list) {
+  const esc = (v) => { const s = String(v); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = ['№;Дата и время;Результат'];
+  for (const h of list.history) lines.push([h.n, fmtDate(h.ts), h.text].map(esc).join(';'));
+  return '﻿' + lines.join('\r\n') + '\r\n';
+}
+function openHistory() {
+  const list = activeList();
+  if (!list) return;
+  const body = el('div');
+  let m;
+  const render = () => {
+    body.textContent = '';
+    if (!list.history.length) { body.append(el('div', { class: 'empty-note', text: 'История пуста' })); return; }
+    const tbody = el('tbody');
+    for (let i = list.history.length - 1; i >= 0; i--) {
+      const h = list.history[i];
+      tbody.append(el('tr', null, [el('td', { text: String(h.n) }), el('td', { text: fmtDate(h.ts) }), el('td', { text: h.text })]));
+    }
+    body.append(el('table', { class: 'hist-table' }, [
+      el('thead', null, [el('tr', null, [el('th', { text: '№' }), el('th', { text: 'Дата и время' }), el('th', { text: 'Результат' })])]),
+      tbody
+    ]));
+  };
+  render();
+  m = openModal({
+    title: 'История: ' + list.name, body, wide: true, kind: 'history', id: 'historyModal',
+    buttons: [
+      { label: 'Очистить историю', kind: 'danger', onClick: async () => {
+        if (!list.history.length) return;
+        if (await confirmDialog('Очистить историю списка «' + list.name + '» (' + list.history.length + ' записей)?', 'Очистить', true)) {
+          list.history = []; list.spinCount = 0; touchList(list, false); render();
+        }
+      } },
+      { label: 'Экспорт в CSV', onClick: () => {
+        if (!list.history.length) { toast('История пуста'); return; }
+        download('история-' + safeFileName(list.name) + '.csv', historyCSV(list), 'text/csv;charset=utf-8');
+      } },
+      { label: 'Закрыть', kind: 'primary', onClick: (mm) => mm.close() }
+    ]
+  });
+}
+$('historyBtn').addEventListener('click', openHistory);
+
+/* =====================================================================
+ * Настройки
+ * ===================================================================== */
+const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function effectiveTheme() {
+  const t = state.settings.theme;
+  if (t === 'system') return darkQuery && darkQuery.matches ? 'dark' : 'light';
+  return t;
+}
+function applySettings() {
+  document.documentElement.setAttribute('data-theme', effectiveTheme());
+  if (state.settings.bgColor) document.body.style.setProperty('--app-bg', state.settings.bgColor);
+  else document.body.style.removeProperty('--app-bg');
+  Sound.setVolume();
+  Wheel.invalidate();
+  if (state.editMode === 'table') renderSegTable();
+}
+if (darkQuery) {
+  const onSys = () => { if (state.settings.theme === 'system') applySettings(); };
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSys); else if (darkQuery.addListener) darkQuery.addListener(onSys);
+}
+function setSetting(k, v) {
+  state.settings[k] = v;
+  Storage.markSettings();
+  applySettings();
+}
+$('themeBtn').addEventListener('click', () => {
+  setSetting('theme', effectiveTheme() === 'dark' ? 'light' : 'dark');
+});
+function toggleSound() {
+  setSetting('sound', !state.settings.sound);
+  if (state.settings.sound) Sound.unlock();
+  toast(state.settings.sound ? 'Звук включён' : 'Звук выключен');
+}
+
+function openSettings() {
+  const s = state.settings;
+  const grid = el('div', { class: 'settings-grid' });
+  const row = (label, ctl, forId) => { grid.append(el('label', { text: label, for: forId || null }), el('div', { class: 'ctl' }, ctl)); };
+
+  const durRange = el('input', { type: 'range', min: '1', max: '60', step: '1', 'aria-label': 'Продолжительность вращения' });
+  const durNum = el('input', { type: 'number', min: '1', max: '60', step: '1', id: 'spinDuration' });
+  durRange.value = durNum.value = s.duration;
+  const setDur = (v, src) => {
+    const n = clamp(Math.round(Number(v) || DEFAULT_SETTINGS.duration), 1, 60);
+    if (src !== durRange) durRange.value = n;
+    if (src !== durNum) durNum.value = n;
+    setSetting('duration', n);
+  };
+  durRange.addEventListener('input', () => setDur(durRange.value, durRange));
+  durNum.addEventListener('change', () => { setDur(durNum.value, null); });
+  row('Продолжительность вращения, с', [durRange, durNum], 'spinDuration');
+
+  const check = (key, label, id) => {
+    const c = el('input', { type: 'checkbox', id });
+    c.checked = !!s[key];
+    c.addEventListener('change', () => setSetting(key, c.checked));
+    row(label, [c], id);
+    return c;
+  };
+  check('sound', 'Звуки', 'setSound');
+  const vol = el('input', { type: 'range', min: '0', max: '100', step: '1', id: 'setVolume' });
+  vol.value = s.volume;
+  vol.addEventListener('input', () => setSetting('volume', Number(vol.value)));
+  vol.addEventListener('change', () => { Sound.unlock(); Sound.tick(); });
+  row('Громкость', [vol], 'setVolume');
+  check('confetti', 'Конфетти', 'setConfetti');
+  check('showResult', 'Окно результата', 'setShowResult');
+  check('autoHide', 'Автоматически скрывать выпавший сегмент', 'setAutoHide');
+  check('borders', 'Границы сегментов', 'setBorders');
+
+  const pal = el('select', { id: 'setPalette' });
+  for (const k in PALETTES) pal.append(el('option', { value: k, text: PALETTES[k].name }));
+  pal.value = s.palette;
+  const prev = el('div', { class: 'pal-preview' });
+  const renderPrev = () => { prev.textContent = ''; for (const c of PALETTES[state.settings.palette].colors) prev.append(el('span', { style: 'background:' + c })); };
+  renderPrev();
+  pal.addEventListener('change', () => { setSetting('palette', pal.value); renderPrev(); });
+  row('Цветовая палитра', [prev, pal], 'setPalette');
+
+  const bg = el('input', { type: 'color', id: 'setBg' });
+  bg.value = s.bgColor || (effectiveTheme() === 'dark' ? '#15171c' : '#f4f5f8');
+  bg.addEventListener('input', () => setSetting('bgColor', bg.value.toLowerCase()));
+  const bgReset = el('button', { text: 'По умолчанию', onclick: () => { setSetting('bgColor', ''); bg.value = effectiveTheme() === 'dark' ? '#15171c' : '#f4f5f8'; } });
+  row('Цвет фона', [bg, bgReset], 'setBg');
+
+  const theme = el('select', { id: 'setTheme' }, [
+    el('option', { value: 'light', text: 'Светлая' }),
+    el('option', { value: 'dark', text: 'Тёмная' }),
+    el('option', { value: 'system', text: 'Как в системе' })
+  ]);
+  theme.value = s.theme;
+  theme.addEventListener('change', () => setSetting('theme', theme.value));
+  row('Тема', [theme], 'setTheme');
+
+  openModal({
+    title: 'Настройки', body: grid, kind: 'settings', id: 'settingsModal',
+    buttons: [
+      { label: 'Сбросить настройки', kind: 'danger', onClick: async (m) => {
+        if (!(await confirmDialog('Сбросить все настройки до значений по умолчанию?', 'Сбросить', true))) return;
+        state.settings = Object.assign({}, DEFAULT_SETTINGS);
+        Storage.markSettings(); applySettings();
+        m.close(); openSettings();
+        toast('Настройки сброшены');
+      } },
+      { label: 'Готово', kind: 'primary', onClick: (m) => { if (document.activeElement === durNum) setDur(durNum.value, null); m.close(); } }
+    ],
+    onClose: () => { const v = clamp(Math.round(Number(durNum.value) || s.duration), 1, 60); if (v !== state.settings.duration) setSetting('duration', v); }
+  });
+}
+$('settingsBtn').addEventListener('click', openSettings);
+
+/* =====================================================================
+ * Полноэкранный режим
+ * ===================================================================== */
+const Fullscreen = (function () {
+  const root = document.documentElement;
+  let fallback = false;
+  const nativeEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function isOn() { return !!nativeEl() || fallback; }
+  function sync() {
+    const on = isOn();
+    document.body.classList.toggle('fs', on);
+    document.body.classList.toggle('fs-fallback', fallback);
+    $('fsBtn').title = on ? 'Выйти из полноэкранного режима (F)' : 'Полноэкранный режим (F)';
+    Wheel.resize();
+    setTimeout(() => Wheel.resize(), 120);
+  }
+  function enter() {
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (!req) { fallback = true; sync(); return; }
+    try {
+      const p = req.call(root);
+      if (p && typeof p.catch === 'function') p.catch(() => { fallback = true; sync(); });
+    } catch (e) { fallback = true; sync(); }
+  }
+  function exit() {
+    if (fallback) { fallback = false; sync(); return; }
+    const ex = document.exitFullscreen || document.webkitExitFullscreen;
+    if (nativeEl() && ex) { try { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
+  }
+  function toggle() { if (isOn()) exit(); else enter(); }
+  document.addEventListener('fullscreenchange', sync);
+  document.addEventListener('webkitfullscreenchange', sync);
+  return { toggle, exit, isOn };
+})();
+$('fsBtn').addEventListener('click', () => Fullscreen.toggle());
+$('fsExit').addEventListener('click', () => Fullscreen.exit());
+
+/* =====================================================================
+ * Управление с клавиатуры
+ * ===================================================================== */
+let spaceHandled = false;
+document.addEventListener('keydown', (e) => {
+  const code = e.code;
+  const key = e.key;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const isEnter = code === 'Enter' || code === 'NumpadEnter' || key === 'Enter';
+  const isSpace = code === 'Space' || key === ' ';
+  const editable = isEditable(e.target);
+
+  if (ctrl && (code === 'KeyS' || key === 's' || key === 'S' || key === 'ы' || key === 'Ы')) {
+    e.preventDefault();
+    if (!e.repeat) manualSave();
+    return;
+  }
+  if (e.repeat) {
+    if ((isSpace || isEnter) && !editable && !topModal()) e.preventDefault();
+    return;
+  }
+  const top = topModal();
+  if (code === 'Escape' || key === 'Escape') {
+    if (top) { e.preventDefault(); top.dismiss(); return; }
+    if (Fullscreen.isOn()) { e.preventDefault(); Fullscreen.exit(); }
+    return;
+  }
+  if (ctrl && isEnter) {
+    if (top && top.kind !== 'result') return;
+    e.preventDefault();
+    if (top) top.close();
+    Spinner.spin();
+    return;
+  }
+  if (editable) return;
+  if (top) {
+    if (top.kind === 'result') {
+      if (isEnter) { e.preventDefault(); top.close(); return; }
+      if (isSpace) { e.preventDefault(); spaceHandled = true; top.close(); Spinner.spin(); return; }
+    }
+    if (!ctrl && !e.altKey && code === 'KeyM') toggleSound();
+    return;
+  }
+  if (e.altKey || ctrl) return;
+  if (isSpace) { e.preventDefault(); spaceHandled = true; Spinner.spin(); return; }
+  if (isEnter) {
+    const t = e.target;
+    if (t && t !== $('spinBtn') && (t.tagName === 'BUTTON' || t.tagName === 'A')) return; // обычное нажатие кнопки
+    e.preventDefault();
+    Spinner.spin();
+    return;
+  }
+  if (code === 'KeyF') { e.preventDefault(); Fullscreen.toggle(); return; }
+  if (code === 'KeyM') { e.preventDefault(); toggleSound(); }
+});
+document.addEventListener('keyup', (e) => {
+  if ((e.code === 'Space' || e.key === ' ') && spaceHandled) { e.preventDefault(); spaceHandled = false; }
+});
+
+/* =====================================================================
+ * Запуск вращения мышью / касанием
+ * ===================================================================== */
+$('spinBtn').addEventListener('click', (e) => { e.currentTarget.blur(); Spinner.spin(); });
+$('wheelCanvas').addEventListener('click', (e) => { if (Wheel.hitTest(e.clientX, e.clientY)) Spinner.spin(); });
+
+/* =====================================================================
+ * Инициализация
+ * ===================================================================== */
+function init() {
+  const loaded = Storage.load();
+  state.settings = sanitizeSettings(loaded.settings);
+  for (const l of loaded.lists) state.lists.set(l.id, l);
+  state.order = loaded.order.slice();
+  if (!state.order.length) {
+    const l = newList('Мой список', ['Анна', 'Борис', 'Виктория', 'Григорий', 'Дарья', 'Евгений', 'Жанна', 'Захар']);
+    state.lists.set(l.id, l);
+    state.order.push(l.id);
+    if (Storage.available) Storage.markList(l.id);
+  }
+  state.activeId = loaded.activeId && state.lists.has(loaded.activeId) ? loaded.activeId : state.order[0];
+  applySettings();
+  renderListSelect();
+  refreshListUI();
+  Wheel.resize();
+  Storage.updateStatusUI();
+  if (loaded.corrupted) toast('Часть сохранённых данных повреждена и была пропущена (' + loaded.corrupted + ')', 'error', 5000);
+  if (!Storage.available) toast('Хранилище браузера недоступно: списки не будут сохранены после закрытия страницы', 'error', 6000);
+}
+window.addEventListener('pagehide', () => { onEntriesInput.flush(); Storage.flush(); });
+window.addEventListener('beforeunload', () => { onEntriesInput.flush(); Storage.flush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { onEntriesInput.flush(); Storage.flush(); } });
+
+/* Отладочный интерфейс только для чтения (используется автотестами). */
+Object.defineProperty(window, '__wheelDebug', {
+  value: Object.freeze({
+    getState() {
+      return {
+        rotation: state.rotation,
+        pointerAngle: 0,
+        segments: Wheel.layout.map((L) => ({ label: L.seg.text, color: L.color, weight: L.seg.weight, hidden: L.seg.hidden, startAngle: L.start, endAngle: L.end })),
+        spinning: state.spinning,
+        lastResult: state.lastResult,
+        indexAtPointer: Wheel.indexAt(state.rotation),
+        storage: Storage.status
+      };
+    }
+  })
+});
+
+init();
+})();
+</script>
+</body>
+</html>
